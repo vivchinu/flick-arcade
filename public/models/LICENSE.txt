@@ -1,0 +1,38 @@
+Licences for the 3D models in this folder
+=========================================
+
+These models were made by other people and shared on Sketchfab. The licences let
+anyone use them as long as this notice stays with them. They were resized,
+compressed and split into parts for this game, and the pictures in ../art and
+../gear were rendered from them.
+
+sword-*.glb
+  "Elemental Swords" by Discover, CC BY 4.0
+  https://sketchfab.com/3d-models/elemental-swords-1bcc64c7ee0f48948b80ecd1e72dcdfd
+
+starter.glb
+  "Stylized Starter Gun - Personal Game Project" by Tom Verbeeck, CC BY 4.0
+  https://sketchfab.com/3d-models/stylized-starter-gun-personal-game-project-d8550afa153b4e04965cd06c5afe154f
+
+water.glb
+  "Water gun sketch" by Yratz, CC BY 4.0
+  https://sketchfab.com/3d-models/water-gun-sketch-183248090e3b48a880baedeb9aa2e2f6
+
+ww1.glb
+  "Stylized WW1 Plane" by AntijnvanderGun, CC BY 4.0
+  https://sketchfab.com/3d-models/stylized-ww1-plane-c4edeb0e410f46e8a4db320879f0a1db
+
+rustborn.glb
+  "Stylized Interbellum rustborn plane" by Alexander Verbruggen, CC BY 4.0
+  https://sketchfab.com/3d-models/stylized-interbellum-rustborn-plane-18148ea4dfec4038bf5c263d996a94c5
+
+cupido.glb  (non-commercial use only)
+  "Sopwith PUP Stylized - Cupido" by meesjevanhout, CC BY-NC 4.0
+  https://sketchfab.com/3d-models/sopwith-pup-stylized-cupido-c140fa7e825f40dd9dfcfe1a210c0058
+
+stall.glb
+  "DAE Bazaar: Steampunk carnival game" by vervoortward, CC BY 4.0
+  https://sketchfab.com/3d-models/dae-bazaar-steampunk-carnival-game-3720b599cb80444890b1284a4ffc5dd1
+
+CC BY 4.0:    https://creativecommons.org/licenses/by/4.0/
+CC BY-NC 4.0: https://creativecommons.org/licenses/by-nc/4.0/

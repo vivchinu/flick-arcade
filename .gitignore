@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# Holds a private key and real players' scores
+data/
+.claude/

@@ -1,0 +1,24 @@
+{
+  "name": "flick-arcade",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Scan a QR code and your phone becomes the motion controller for games on a big screen.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "share": "node server.js --share",
+    "test": "node --test",
+    "build": "node scripts/build.mjs",
+    "deploy": "node scripts/deploy.mjs"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "qrcode-generator": "^2.0.4",
+    "selfsigned": "^5.5.0",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  }
+}

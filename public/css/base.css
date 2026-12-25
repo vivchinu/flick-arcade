@@ -1,0 +1,44 @@
+/* Shared look: a fairground at dusk, with soft, puffy balloon shapes. */
+@font-face { font-family: 'Modak'; font-display: block; src: url('../fonts/modak.woff2') format('woff2'); }
+@font-face { font-family: 'Baloo 2'; font-weight: 400 800; font-display: swap; src: url('../fonts/baloo2.woff2') format('woff2'); }
+@font-face {
+  font-family: 'Baloo 2'; font-weight: 400 800; font-display: swap; src: url('../fonts/baloo2-ext.woff2') format('woff2');
+  unicode-range: U+100-24F, U+1E00-1EFF, U+20A0-20BD;
+}
+@font-face {
+  font-family: 'Baloo 2'; font-weight: 400 800; font-display: swap; src: url('../fonts/baloo2-devanagari.woff2') format('woff2');
+  unicode-range: U+900-97F, U+200C-200D, U+25CC, U+A8E0-A8FF;
+}
+:root {
+  --night: #2b1a6b;
+  --plum: #54389f;
+  --cloud: #fff3fa;
+  --ink: #3b2363;
+  --butter: #ffd45e;
+  --blade: #ff8fc0;
+  --range: #ffa36b;
+  --rings: #86ccff;
+  --display: 'Modak', 'Baloo 2', system-ui, sans-serif;
+  --text: 'Baloo 2', system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: var(--text); color: var(--cloud); background: var(--night); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ol, ul { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
+img { display: block; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 4px solid var(--butter); outline-offset: 3px; }
+
+/* A game's picture: the scenery stays inside the frame, the rest pops out of it. */
+.scene { position: relative; display: block; isolation: isolate; }
+.scene .frame, .scene .pop { position: absolute; inset: 0; border-radius: var(--round); overflow: hidden; }
+.scene .pop { top: -70%; border-radius: 0 0 var(--round) var(--round); }
+/* --sink lowers the picture, as a share of the card's width, so both parts agree. */
+.scene img { position: absolute; left: 0; bottom: 0; margin-bottom: var(--sink, 0%); width: 100%; height: auto; will-change: translate; }
+.scene .frame img { width: 108%; left: -4%; margin-bottom: calc(var(--sink, 0%) - 3.3%); }
+.blade { --game: var(--blade); }
+.range { --game: var(--range); }
+.rings { --game: var(--rings); }
