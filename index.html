@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flick Arcade</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/screen.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
+} }
+</script>
+</head>
+<body data-state="loading">
+<canvas id="view" aria-hidden="true"></canvas>
+
+<main class="panel lobby">
+  <h1>Flick Arcade</h1>
+  <p class="lead">Scan the code and your phone becomes the sword, the gun and the plane.</p>
+  <div class="posters" id="posters">
+    <section class="blade">
+      <div class="scene" data-lean="4">
+        <span class="frame"><img src="art/blade-1.webp" alt="" data-depth="-9"></span>
+        <span class="pop"><img src="art/blade-2.webp" alt="" data-depth="4"><img src="art/blade-3.webp" alt="" data-depth="12"></span>
+      </div>
+      <h2>Blade</h2><ol></ol>
+    </section>
+    <section class="range">
+      <div class="scene" data-lean="4">
+        <span class="frame"><img src="art/range-1.webp" alt="" data-depth="-7"></span>
+        <span class="pop"><img src="art/range-2.webp" alt="" data-depth="-1"><img src="art/range-3.webp" alt="" data-depth="11"></span>
+      </div>
+      <h2>Range</h2><ol></ol>
+    </section>
+    <section class="rings">
+      <div class="scene" data-lean="4">
+        <span class="frame"><img src="art/rings-1.webp" alt="" data-depth="-10"></span>
+        <span class="pop"><img src="art/rings-2.webp" alt="" data-depth="4"><img src="art/rings-3.webp" alt="" data-depth="13"></span>
+      </div>
+      <h2>Rings</h2><ol></ol>
+    </section>
+  </div>
+</main>
+
+<main class="panel menu">
+  <h1>Pick a game</h1>
+  <p class="lead" id="menuText">Choose on your phone.</p>
+  <ul class="games">
+    <li class="scene blade" data-lean="3">
+      <span class="frame"><img src="art/blade-1.webp" alt="" data-depth="-9"></span>
+      <span class="pop"><img src="art/blade-2.webp" alt="" data-depth="5"><img src="art/blade-3.webp" alt="" data-depth="16"></span>
+      <div class="words"><strong>Blade</strong><span>Slice the balls, block the bolts, dodge the bombs.</span></div>
+    </li>
+    <li class="scene range" data-lean="3">
+      <span class="frame"><img src="art/range-1.webp" alt="" data-depth="-7"></span>
+      <span class="pop"><img src="art/range-2.webp" alt="" data-depth="-1"><img src="art/range-3.webp" alt="" data-depth="14"></span>
+      <div class="words"><strong>Range</strong><span>Shoot the ducks, pop the balloons, spare the bears.</span></div>
+    </li>
+    <li class="scene rings" data-lean="3">
+      <span class="frame"><img src="art/rings-1.webp" alt="" data-depth="-10"></span>
+      <span class="pop"><img src="art/rings-2.webp" alt="" data-depth="5"><img src="art/rings-3.webp" alt="" data-depth="17"></span>
+      <div class="words"><strong>Rings</strong><span>Fly the war zone, hit the rings, down the raiders.</span></div>
+    </li>
+  </ul>
+</main>
+
+<main class="panel aim">
+  <h1>Point your phone at the screen</h1>
+  <p class="lead" id="aimText"></p>
+  <p class="lead holding"><strong class="held" id="gearName"></strong>Swap it on your phone.</p>
+</main>
+
+<main class="panel result">
+  <p class="lead" id="resultText"></p>
+  <div class="score" id="resultScore">0</div>
+  <ol class="board" id="resultBoard"></ol>
+  <p class="lead" id="resultNext"></p>
+</main>
+
+<div class="hud" id="hud">
+  <div class="tally"><div class="score" id="score">0</div><div class="streak" id="streak"></div></div>
+  <div class="clock" id="clock">60</div>
+  <div class="gauge" id="gauge" hidden><span id="gaugeText"></span><div id="gaugeBar"></div></div>
+  <svg class="cross" id="cross" viewBox="-50 -50 100 100" hidden>
+    <circle r="30" fill="none" stroke="#3b2363" stroke-width="11"/><circle r="30" fill="none" stroke="#fff" stroke-width="6"/>
+    <circle r="6" fill="#3b2363"/><circle r="4" fill="#ffd45e"/>
+  </svg>
+  <svg class="arrow" id="arrow" viewBox="-50 -50 100 100" hidden>
+    <path d="M-34-26 34 0-34 26-18 0z" fill="#ffd45e" stroke="#3b2363" stroke-width="6" stroke-linejoin="round"/>
+  </svg>
+  <div class="caption" id="caption" role="status"></div>
+</div>
+<div id="pops" aria-hidden="true"></div>
+<div class="count" id="count" hidden></div>
+<div class="stop" id="stop" hidden><h1 id="stopTitle"></h1><p class="lead" id="stopText"></p></div>
+
+<aside class="queue" id="queue" hidden>
+  <canvas id="queueCode" width="300" height="300"></canvas>
+  <p id="queueText"></p>
+</aside>
+<button class="sound" id="sound">Turn on sound and full screen</button>
+<div class="stop" id="offline" hidden><h1>Connection lost</h1><p class="lead">Check the internet connection. This page reconnects by itself.</p></div>
+
+<script type="module" src="js/screen.js"></script>
+</body>
+</html>

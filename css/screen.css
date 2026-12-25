@@ -1,0 +1,124 @@
+/* One unit scales everything, from a laptop to a TV across the room. */
+html { font-size: clamp(7px, min(1vw, 1.78vh), 40px); }
+body { overflow: hidden; }
+#view { position: fixed; inset: 0; z-index: -2; width: 100%; height: 100%; display: block; }
+/* Dusk gathers behind the words so they stay readable over the fair. */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, rgb(43 26 107 / .86) 12%, rgb(43 26 107 / .5) 46%, transparent 68%);
+}
+body[data-state=play]::before { display: none; }
+
+h1, h2, .count, strong, .streak, .held { font-family: var(--display); font-weight: 400; line-height: 1; }
+/* The display face closes up its zeros, so scores use the text face. */
+.score, .clock { font-weight: 800; line-height: .95; letter-spacing: -.02em; }
+h1 { font-size: 9.6rem; text-shadow: 0 .5rem 2.2rem rgb(24 10 70 / .55); }
+.lead { font-size: 2.4rem; line-height: 1.35; font-weight: 600; max-width: 25em; margin-top: 1.4rem; text-wrap: pretty; }
+
+.panel { position: fixed; inset: 4.2rem auto 3.2rem 5rem; width: 56rem; display: none; flex-direction: column; }
+body[data-state=lobby] .lobby, body[data-state=menu] .menu,
+body[data-state=aim] .aim, body[data-state=result] .result { display: flex; }
+
+.lobby h1 { font-size: 10.6rem; white-space: nowrap; }
+.posters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; margin-top: auto; }
+.posters section {
+  padding: 1rem 1rem 1.5rem; border-radius: 3.4rem; background: var(--cloud); color: var(--ink);
+  box-shadow: inset 0 -.8rem 1.4rem -.4rem rgb(150 88 190 / .32), 0 2.2rem 3.6rem -1.4rem rgb(24 10 70 / .8);
+}
+.posters .scene { --round: 2.6rem; --sink: -7%; height: 9.6rem; }
+.posters .pop { top: -80%; }
+.posters h2 { font-size: 3.4rem; margin: 1rem .8rem .3rem; }
+.posters ol { min-height: 6.9rem; margin: 0 .8rem; }
+.posters li, .board li { display: flex; justify-content: space-between; gap: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.posters li { font-size: 1.65rem; line-height: 2.3rem; }
+.posters li span:first-child, .board li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.menu h1, .aim h1 { font-size: 7.6rem; text-wrap: balance; }
+.menu .lead { margin-top: 1rem; }
+.games { margin-top: auto; display: grid; gap: 2.6rem; }
+.games li { --round: 3.4rem; --sink: -23%; height: 10rem; box-shadow: 0 2rem 3.4rem -1.4rem rgb(24 10 70 / .85); border-radius: var(--round); }
+.games .pop { top: -26%; }
+.games .scene img { left: 32%; width: 66%; }
+.games .frame { background: var(--night); }
+.games .frame img { left: 28%; width: 74%; margin-bottom: -26.3%; }
+.games .words {
+  position: absolute; inset: 0; padding: 0 0 0 3rem; display: flex; flex-direction: column; justify-content: center; border-radius: var(--round);
+  background: linear-gradient(90deg, rgb(43 26 107 / .96) 30%, rgb(43 26 107 / .6) 46%, transparent 62%);
+}
+.games strong { font-size: 4.6rem; color: var(--game); }
+.games .words span { font-size: 1.75rem; line-height: 1.25; font-weight: 600; width: 15.5em; }
+
+.holding { margin-top: auto; }
+.held { display: block; font-size: 5.4rem; line-height: 1.1; color: var(--butter); }
+
+.score { font-size: 7.4rem; font-variant-numeric: tabular-nums; }
+.result .score { font-size: 17rem; color: var(--butter); text-shadow: 0 .6rem 2.6rem rgb(24 10 70 / .6); }
+.result .lead:first-child { margin-top: 0; font-size: 3rem; font-weight: 700; }
+.board { margin: 2rem 0 0; width: 36rem; padding: 1.2rem; border-radius: 3.2rem; background: rgb(255 243 250 / .16); box-shadow: inset 0 .2rem .8rem rgb(255 255 255 / .22); }
+.board:empty { display: none; }
+.board li { font-size: 2.2rem; line-height: 1.2; padding: .7rem 1.8rem; border-radius: 2.4rem; }
+.board li.you { background: var(--butter); color: var(--ink); box-shadow: inset 0 -.4rem .7rem -.1rem rgb(226 132 20 / .45), inset 0 .3rem .5rem rgb(255 255 255 / .8); }
+#resultNext { margin-top: auto; }
+
+.hud { position: fixed; inset: 0; display: none; }
+body[data-state=play] .hud { display: block; }
+.tally { position: absolute; left: 4rem; top: 3rem; }
+.tally, .clock, .caption, .gauge { text-shadow: 0 .2rem .4rem rgb(43 26 107 / .7), 0 .4rem 1.6rem rgb(43 26 107 / .7); }
+.streak { font: 800 2.8rem/1 var(--text); color: var(--butter); min-height: 1em; margin-top: .4rem; }
+.clock { position: absolute; left: 50%; top: 3rem; translate: -50%; font-size: 7.4rem; font-variant-numeric: tabular-nums; }
+.clock.low { color: var(--butter); }
+.caption {
+  position: absolute; left: 50%; bottom: 6rem; translate: -50%; white-space: nowrap; padding: 1rem 3rem; border-radius: 4rem;
+  font-size: 2.8rem; font-weight: 700; background: rgb(43 26 107 / .55); text-shadow: none; opacity: 0; transition: opacity .25s;
+}
+.caption.on { opacity: 1; }
+.gauge { position: absolute; right: 4rem; bottom: 4rem; text-align: right; font-size: 2.1rem; font-weight: 700; }
+#gaugeBar {
+  margin-top: .6rem; margin-left: auto; width: 26rem; height: 2.6rem; border-radius: 1.3rem;
+  background: linear-gradient(var(--butter) 0 0) 0 / calc(var(--v) * 100%) 100% no-repeat rgb(43 26 107 / .6);
+  box-shadow: inset 0 .3rem .6rem rgb(255 255 255 / .35), inset 0 -.4rem .7rem rgb(43 26 107 / .3);
+}
+#gaugeBar.cut { mask: repeating-linear-gradient(90deg, #000 0 calc(100% / var(--n) - .4rem), #0000 0 calc(100% / var(--n))); }
+.cross, .arrow { position: absolute; left: 50%; top: 50%; width: 7rem; margin: -3.5rem; }
+.arrow { width: 10rem; margin: -5rem; }
+
+#pops { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+#pops span {
+  position: absolute; translate: -50% -50%; white-space: nowrap; font: 800 4rem/1 var(--text);
+  text-shadow: 0 .2rem .4rem rgb(43 26 107 / .8), 0 .4rem 1.4rem rgb(43 26 107 / .7);
+  animation: pop .8s ease-out forwards;
+}
+#pops .gold { color: var(--butter); font-size: 5rem; }
+#pops .bad { color: #ffab9c; }
+@keyframes pop { 0% { scale: .5; } 18% { scale: 1.15; } 30% { scale: 1; } 100% { translate: -50% calc(-50% - 7rem); opacity: 0; } }
+body::after { content: ''; position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 14rem 3rem #ff4b6b; opacity: 0; }
+body.hurt::after { animation: hurt .5s ease-out; }
+@keyframes hurt { 0% { opacity: .9; } 100% { opacity: 0; } }
+
+.count { position: fixed; inset: 0; display: grid; place-items: center; font-size: 28rem; color: var(--butter); text-shadow: 0 .8rem 3.6rem rgb(43 26 107 / .8); }
+.stop { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; background: rgb(43 26 107 / .82); }
+
+.queue {
+  position: fixed; right: 3rem; top: 3rem; width: 16rem; padding: 1.4rem 1.2rem 1.1rem; display: grid; justify-items: center; gap: .7rem; text-align: center;
+  border-radius: 2.8rem; background: var(--cloud); color: var(--ink); box-shadow: 0 1.8rem 3rem -1.2rem rgb(24 10 70 / .8);
+}
+.queue canvas { width: 13rem; height: 13rem; image-rendering: pixelated; border-radius: 1.4rem; }
+.queue p { font-size: 1.5rem; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
+.sound {
+  position: fixed; right: 3rem; bottom: 2rem; border: 0; border-radius: 3rem; padding: .9rem 2.2rem; color: var(--ink); font-size: 1.6rem; font-weight: 700;
+  background: var(--butter); box-shadow: inset 0 -.4rem .7rem -.1rem rgb(226 132 20 / .5), inset 0 .3rem .5rem rgb(255 255 255 / .8), 0 1.2rem 2rem -.8rem rgb(24 10 70 / .8);
+}
+body[data-state=play] .sound { display: none; }
+
+/* Narrow and square windows: text on top, the phone with the QR code below. */
+@media (max-aspect-ratio: 13/10) {
+  html { font-size: clamp(6px, min(1.5vw, 1.55vh), 24px); }
+  body::before { background: linear-gradient(rgb(43 26 107 / .86) 14%, rgb(43 26 107 / .4) 46%, transparent 64%); }
+  .posters { display: none; }
+  .lobby h1 { font-size: 9rem; }
+  .menu h1, .aim h1 { font-size: 6.4rem; }
+  .menu h1, .aim h1, .aim .lead, .menu .lead { max-width: 38rem; } /* clear of the corner code */
+  .menu { bottom: 7.5rem; }
+  .result .score { font-size: 13rem; }
+}
+@media (prefers-reduced-motion: reduce) { #pops span, body.hurt::after { animation-duration: .01s; animation-delay: .5s; } }
