@@ -19,7 +19,7 @@ export class Motes {
   constructor(scene, shape, { max = 300, glow = true } = {}) {
     this.max = max;
     this.next = 0;
-    this.items = Array.from({ length: max }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0 }));
+    this.items = Array.from({ length: max }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), c: new THREE.Color(), life: 0 }));
     const geo = new THREE.BufferGeometry();
     const attr = (name, n) => { const a = new THREE.BufferAttribute(new Float32Array(max * n), n).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; };
     this.pos = attr('position', 3);
@@ -42,8 +42,8 @@ export class Motes {
     const size = new THREE.Vector2();
     this.points.onBeforeRender = (r) => { this.uniforms.high.value = r.getDrawingBufferSize(size).y; };
     this.points.frustumCulled = false;
+    geo.setDrawRange(0, 0);
     scene.add(this.points);
-    this.c = new THREE.Color();
   }
 
   add(at, color, { v = null, speed = 1, life = 0.8, size = 0.12, gravity = 0, drag = 0, spin = 3, grow = 0 } = {}) {
@@ -54,8 +54,7 @@ export class Motes {
     if (v) it.v.add(v);
     Object.assign(it, { life: life * rand(0.7, 1.1), size: size * rand(0.7, 1.3), gravity, drag, grow, turn: rand(0, 6), spin: rand(-spin, spin) });
     it.span = it.life;
-    this.c.set(color).toArray(this.col.array, i * 3);
-    this.col.needsUpdate = true;
+    it.c.set(color);
   }
   burst(at, colors, count, options) {
     const list = [colors].flat();
@@ -63,19 +62,21 @@ export class Motes {
   }
 
   update(dt) {
-    for (let i = 0; i < this.max; i++) {
-      const it = this.items[i];
-      if (it.life <= 0) { this.look.array[i * 3 + 2] = 0; continue; }
-      it.life -= dt;
+    let n = 0;
+    for (const it of this.items) {
+      if ((it.life -= dt) <= 0) continue;
+      const i = n++;
       it.v.y -= it.gravity * dt;
       if (it.drag) it.v.multiplyScalar(Math.exp(-it.drag * dt));
       it.p.addScaledVector(it.v, dt).toArray(this.pos.array, i * 3);
-      const left = Math.max(0, it.life / it.span);
+      const left = it.life / it.span;
       this.look.array[i * 3] = it.size * (1 + it.grow * (1 - left));
       this.look.array[i * 3 + 1] = it.turn += it.spin * dt;
-      this.look.array[i * 3 + 2] = it.life <= 0 ? 0 : Math.min(1, left * 2.2);
+      this.look.array[i * 3 + 2] = Math.min(1, left * 2.2);
+      it.c.toArray(this.col.array, i * 3);
     }
-    this.pos.needsUpdate = this.look.needsUpdate = true;
+    this.points.geometry.setDrawRange(0, n);
+    for (const a of [this.pos, this.look, this.col]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 3); a.needsUpdate = n > 0; }
   }
 }
 

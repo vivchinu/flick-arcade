@@ -81,7 +81,11 @@ puts it on the `gh-pages` branch, which GitHub Pages serves.
   `GAMES` in `screen.js` and `public/js/rooms.js`, plus `PLAY`, `DRAG` and a
   card on the phone page.
 
-`npm test` checks the motion maths, the line, the server and the static build.
+`npm test` checks the motion maths, the line, the server, the static build and the speed rules.
+
+The big screen times its own drawing. If a computer or TV can't keep up, it draws fewer pixels first, then
+drops shadows and thins the crowd, and remembers that for a day (`public/js/quality.js`). If the graphics
+card gives up, the page restarts itself in the lighter mode with the same room code.
 
 The models and fonts are other people's work. Their licence notes are in
 `public/models/LICENSE.txt` and `public/fonts/LICENSE.txt` and have to stay with

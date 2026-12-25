@@ -6,7 +6,8 @@ import { Parallax } from './parallax.js';
 import { Pose } from './pose.js';
 import { Sound } from './sound.js';
 import { Lobby } from './lobby.js';
-import { disposeScene } from './kit.js';
+import { disposeScene, hollow } from './kit.js';
+import { quality, remember } from './quality.js';
 import { load as loadGear, make as makeGear, studio } from './gear.js';
 import { GEAR, pickGear } from './gear-list.js';
 import Blade from './games/blade.js';
@@ -52,9 +53,12 @@ const hud = {
     document.body.classList.add('hurt');
   },
   gauge(text, v, cuts = 0) {
+    const now = `${text}|${v.toFixed(2)}|${cuts}`;
+    if (now === this.gauged) return;
+    this.gauged = now;
     $('gauge').hidden = false;
     if ($('gaugeText').textContent !== text) $('gaugeText').textContent = text;
-    $('gaugeBar').style.setProperty('--v', v.toFixed(3));
+    $('gaugeBar').style.setProperty('--v', v.toFixed(2));
     $('gaugeBar').style.setProperty('--n', cuts || 1);
     $('gaugeBar').classList.toggle('cut', cuts > 0);
   },
@@ -68,6 +72,7 @@ const hud = {
   },
   clear() {
     $('gauge').hidden = true;
+    this.gauged = null;
     this.cross(false);
     this.arrow(null);
     $('caption').classList.remove('on');
@@ -101,10 +106,13 @@ function go(next) {
   lobby.live = next !== 'lobby';
   parallax.on = next === 'lobby' || next === 'menu';
   parallax.up = null; // back to drifting until the phone in hand says otherwise
+  quality.rest(next === 'play' ? 2.5 : 1.5);
   resize();
   if (next === 'aim') {
     $('aimText').textContent = GAMES[gameId].aim;
     showGear();
+    warmUp(gameId).catch(() => {}); // usually done long ago
+    fetchGear(gameId);
   } else {
     lobby.hold(null);
   }
@@ -133,7 +141,7 @@ async function startGame() {
   const { Game } = GAMES[gameId];
   let made;
   try {
-    [made] = await Promise.all([makeGear(gameId, gear[gameId]), Game.prepare?.()]);
+    [made] = await Promise.all([makeGear(gameId, gear[gameId]), Game.prepare?.(), warmUp(gameId).catch(() => {})]);
   } catch {
     $('aimText').textContent = 'That one did not load. Check the connection, then tap your phone again.';
     return;
@@ -337,10 +345,23 @@ function onMessage(m) {
 
 // ------------------------------------------------------------- frame by frame
 
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true;
-const sharp = () => Math.max(1, Math.min(devicePixelRatio, 1.5));
-let quality = sharp(); // during games; the lobby always stays sharp for the QR code
+function giveUp(title, text) {
+  $('offline').hidden = false;
+  $('offline').querySelector('h1').textContent = title;
+  $('offline').querySelector('p').textContent = text;
+}
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !quality.lite, powerPreference: 'high-performance' });
+} catch (e) {
+  giveUp('No 3D graphics here', 'This browser could not start them. Try Chrome or Edge, or turn on hardware acceleration in its settings.');
+  throw e;
+}
+renderer.shadowMap.enabled = !quality.lite;
+const gl = renderer.getContext();
+const card = gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+if (!quality.lite && /NVIDIA|GeForce|RTX|GTX|Radeon (RX|Pro)|Apple M\d/i.test(card)) quality.pixels = 3.7e6;
 let lobby;
 const shown = new Map();
 
@@ -350,22 +371,17 @@ function setText(id, value) {
   $(id).textContent = value;
 }
 
+let drawnAt = '';
 function resize() {
-  renderer.setPixelRatio(state === 'play' ? quality : sharp());
-  renderer.setSize(innerWidth, innerHeight, false);
-  lobby.resize(innerWidth / innerHeight);
-  game?.resize(innerWidth / innerHeight);
-}
-
-// Slower computers get a softer picture instead of a slower game.
-let slow = 0;
-function watchSpeed(dt) {
-  slow = dt > 0.024 ? slow + dt : Math.max(0, slow - dt * 0.5);
-  if (slow > 1.5 && quality > 0.6) {
-    quality *= 0.8;
-    slow = 0;
-    resize();
+  const [w, h] = [innerWidth || 1, innerHeight || 1];
+  const ratio = quality.ratio(w, h, devicePixelRatio, state === 'play' ? 0 : 0.5);
+  if (drawnAt !== `${w} ${h} ${ratio}`) { // a new size means new memory on the graphics card
+    drawnAt = `${w} ${h} ${ratio}`;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(w, h, false);
   }
+  lobby.resize(w / h);
+  game?.resize(w / h);
 }
 
 function countdown(dt) {
@@ -390,12 +406,26 @@ function takeTurns(now) {
 // Straight up, as seen from the phone in the player's hand.
 const up = ([x, y, z, w]) => [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)];
 
-let last = performance.now();
+const onePixel = new Uint8Array(4);
+let last = performance.now(), stumbles = 0;
 function frame(now) {
+  requestAnimationFrame(frame); // first, so one bad frame can't stop the show
+  if (now - last < 9.5) return; // 120 Hz screens: every second frame is smooth enough
   const real = (now - last) / 1000;
-  const dt = Math.min(0.05, Math.max(0.001, real));
   last = now;
-  if (state === 'play' && real < 0.2) watchSpeed(real);
+  try {
+    draw(now, real);
+    stumbles = 0;
+  } catch (e) {
+    if (!stumbles++) console.error(e);
+    if (stumbles > 30 && state === 'play') { stumbles = 0; go(player ? 'menu' : 'lobby'); }
+  }
+}
+
+function draw(now, real) {
+  const dt = Math.min(0.05, Math.max(0.001, real));
+  const began = performance.now();
+  if (!warming && document.visibilityState === 'visible') quality.watch(real);
   pose.update(dt);
 
   if (state === 'play') {
@@ -419,9 +449,25 @@ function frame(now) {
     if (state === 'menu' && pose.lastAt > -Infinity) parallax.tilt(up(pose.quat));
     renderer.render(lobby.scene, lobby.camera);
   }
+  if (quality.asking && !warming) {
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel); // waits until the picture is done
+    if (quality.answer(performance.now() - began)) { remember(); resize(); }
+  }
   if (now - (takeTurns.at ?? 0) > 250) { takeTurns.at = now; takeTurns(now); }
-  requestAnimationFrame(frame);
 }
+
+// The graphics card ran out of memory or was reset. Start again with less to
+// draw: the room keeps its code and the phones find their own way back.
+$('view').addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  quality.lite = true;
+  quality.lower();
+  remember();
+  const recent = JSON.parse(sessionStorage.getItem('flick-crashes') ?? '[]').filter((t) => Date.now() - t < 120_000);
+  sessionStorage.setItem('flick-crashes', JSON.stringify([...recent, Date.now()]));
+  if (recent.length < 3) return location.reload();
+  giveUp('The graphics stopped', 'Close other tabs and programs, then reload this page.');
+});
 
 // ------------------------------------------------------------------- start
 
@@ -452,39 +498,58 @@ const net = new ScreenNet({
 });
 requestAnimationFrame(frame);
 
-// Fetch the models while people are still scanning, defaults first.
-(async () => {
-  const all = Object.entries(GEAR).flatMap(([id, g]) => g.items.map((item, i) => ({ id, item: item.id, i })));
-  for (const { id, item } of all.sort((a, b) => a.i - b.i)) await loadGear(id, item).catch(() => {});
-  await Range.prepare().catch(() => {});
-  prepareFront();
-  for (const id of Object.keys(GAMES)) await warmUp(id).catch(() => {});
-})();
+// The other swords, guns or planes, once somebody is choosing one.
+async function fetchGear(id) {
+  for (const { id: item } of GEAR[id].items) {
+    if (state !== 'aim' || gameId !== id) return;
+    await loadGear(id, item).catch(() => {});
+  }
+}
 
 // Getting a game's shaders ready can take seconds on a laptop, so it happens
 // while people are in the lobby. Some drivers only finish the job when a shader
 // is first drawn, so one tiny frame is drawn too; the lobby covers it at once.
-// The rehearsal is kept, because a shader is forgotten once nothing uses it.
-const rehearsals = [];
-async function warmUp(id) {
+// Its materials are kept, because a shader is forgotten once nothing uses it.
+const warmed = {}, keptShaders = [];
+let warming = 0;
+function warmUp(id) {
+  warmed[id] ??= rehearse(id).catch((e) => { warmed[id] = null; throw e; });
+  return warmed[id];
+}
+async function rehearse(id) {
   const quietMoment = async () => { while (state === 'play') await new Promise((r) => setTimeout(r, 1000)); };
   await quietMoment();
+  await GAMES[id].Game.prepare?.();
   const quiet = new Proxy({}, { get: () => () => {} });
   const gear = await makeGear(id, GEAR[id].items[0].id);
   const g = new GAMES[id].Game({ sound: quiet, hud: quiet, buzz: () => {}, gear });
-  rehearsals.push(g);
-  g.resize(16 / 9);
-  g.rehearse?.();
-  await renderer.compileAsync(g.scene, g.camera);
-  await quietMoment();
-  g.frame(0.016, new Pose(), false);
-  renderer.setViewport(0, 0, 32, 18);
-  renderer.render(g.scene, g.camera);
-  resize(); // puts the view back to full size
-  arcade.warm = rehearsals.length;
+  warming++;
+  try {
+    g.resize(16 / 9);
+    g.rehearse?.();
+    await renderer.compileAsync(g.scene, g.camera);
+    await quietMoment();
+    g.frame(0.016, new Pose(), false);
+    renderer.setViewport(0, 0, 32, 18);
+    renderer.render(g.scene, g.camera);
+    renderer.setViewport(0, 0, innerWidth, innerHeight);
+    keptShaders.push(...hollow(g.scene));
+  } finally {
+    warming--;
+    quality.rest();
+  }
+  arcade.warm = (arcade.warm ?? 0) + 1;
 }
+
+// Get the games ready while people are still scanning. A small device only gets
+// the one that's picked, when it's picked, because all three fill its memory.
+(async () => {
+  await prepareFront();
+  if (quality.lite) return;
+  for (const id of Object.keys(GAMES)) await warmUp(id).catch(() => {});
+})();
 
 // Handy in the browser console, and used by the automated play-through.
 globalThis.arcade = { pose, hud, renderer, get state() { return state; }, get game() { return game; },
   get clock() { return clock; }, get direct() { return !!direct?.ready; }, get session() { return session; },
-  get paused() { return paused; }, get quality() { return quality; } };
+  get paused() { return paused; }, quality };

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { COLOR, canvasTexture, fuse, pick, rand } from './kit.js';
 import { Motes } from './fx.js';
+import { quality } from './quality.js';
 
 export const CANDY = [COLOR.flag, COLOR.sun, 0x2bd4c8, 0xff5fa2, 0x8f7bff, 0xffffff];
 const cube = new THREE.BoxGeometry(1, 1, 1);
@@ -15,9 +16,9 @@ const stripes = (n, a, b) => (x, y, z) => (Math.floor((Math.atan2(z, x) / Math.P
 function sky({ top = 0x1d1466, mid = 0x6a2fa8, low = 0xff6f91, haze = 0xffb27a }) {
   const c = (hex) => ({ value: new THREE.Color(hex) });
   const m = new THREE.Mesh(new THREE.SphereGeometry(180, 40, 24), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
+    side: THREE.BackSide, depthWrite: false, fog: false, defines: quality.lite ? { LITE: 1 } : {},
     uniforms: { top: c(top), mid: c(mid), low: c(low), haze: c(haze), time: { value: 0 }, moon: { value: new THREE.Vector3(0.34, 0.36, -0.87).normalize() } },
-    vertexShader: 'varying vec3 dir; void main() { dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    vertexShader: 'varying vec3 dir; void main() { dir = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.)).xyww; gl_Position.z *= .99999; }',
     fragmentShader: `uniform vec3 top, mid, low, haze, moon; uniform float time; varying vec3 dir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -25,6 +26,7 @@ function sky({ top = 0x1d1466, mid = 0x6a2fa8, low = 0xff6f91, haze = 0xffb27a }
       void main() {
         vec3 d = normalize(dir); float h = d.y;
         vec3 c = mix(haze, low, smoothstep(0., .1, h)); c = mix(c, mid, smoothstep(.06, .34, h)); c = mix(c, top, smoothstep(.28, .75, h));
+        #ifndef LITE
         // Flat painted cloud bands.
         vec2 p = d.xz / (max(h, 0.) + .2);
         float n = noise(p * vec2(1.6, 4.) + time * .02) * .65 + noise(p * vec2(3.6, 9.) - time * .03) * .35;
@@ -33,6 +35,7 @@ function sky({ top = 0x1d1466, mid = 0x6a2fa8, low = 0xff6f91, haze = 0xffb27a }
         vec2 q = d.xz / (h + .5) * 26., cell = floor(q); float s = hash(cell);
         vec2 o = fract(q) - .5 - (vec2(hash(cell + 3.), hash(cell + 7.)) - .5) * .6;
         c += step(.86, s) * smoothstep(.13, .03, length(o)) * smoothstep(.12, .4, h) * (.6 + .4 * sin(time * 3. + s * 90.));
+        #endif
         // A big cartoon moon.
         float m = acos(clamp(dot(d, moon), -1., 1.));
         c += vec3(1., .8, .55) * .28 * exp(-m * 7.);
@@ -42,7 +45,7 @@ function sky({ top = 0x1d1466, mid = 0x6a2fa8, low = 0xff6f91, haze = 0xffb27a }
         #include <colorspace_fragment>
       }`,
   }));
-  m.renderOrder = -1;
+  m.renderOrder = 2; // last, so pixels hidden behind the fair are skipped
   m.frustumCulled = false;
   return m;
 }
@@ -67,7 +70,7 @@ export function lawn(a = '#6f9a3f', b = '#7fae48', path = '#d9a868') {
 export class Bulbs {
   constructor(parent, spots, { size = 0.09, colors = [COLOR.sun, 0xffffff], beat = 7 } = {}) {
     Object.assign(this, { spots, beat, tick: -1, time: 0, colors: colors.map((c) => new THREE.Color(c)) });
-    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(size, 1), new THREE.MeshBasicMaterial({ fog: false }), spots.length);
+    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(size, size > 0.15 ? 1 : 0), new THREE.MeshBasicMaterial({ fog: false }), spots.length);
     spots.forEach((p, i) => { at.position.set(...p); at.rotation.set(0, 0, 0); at.scale.setScalar(1); at.updateMatrix(); this.mesh.setMatrixAt(i, at.matrix); this.mesh.setColorAt(i, tint.set(0xffffff)); });
     this.mesh.frustumCulled = false;
     parent.add(this.mesh);
@@ -98,7 +101,7 @@ export class Fair {
     this.root.scale.setScalar(far);
     this.sky = sky(colors);
     scene.add(this.sky, this.root);
-    this.fire = new Motes(scene, 'dot', { max: 700 });
+    this.fire = new Motes(scene, 'dot', { max: quality.lite ? 300 : 700 });
     this.nextRocket = 1;
     this.rockets = [];
   }
@@ -170,9 +173,10 @@ export class Fair {
 
   // People made of a body, a head and a party hat. They jump when `cheer` is called.
   crowd(spots) {
+    if (quality.lite) spots = spots.filter((_, i) => i % 2);
     const layers = [
       [fuse([[new THREE.CapsuleGeometry(0.3, 0.55, 3, 8), 0xffffff, [0, 0.62, 0]]]), () => pick([COLOR.flag, 0x2bd4c8, 0xff5fa2, 0x8f7bff, 0xffa62b, 0x3f8cff])],
-      [fuse([[new THREE.IcosahedronGeometry(0.27, 2), 0xffffff, [0, 1.42, 0]], ...[-0.1, 0.1].map((x) => [new THREE.IcosahedronGeometry(0.045, 0), 0x07021c, [x, 1.45, 0.25]])]), () => pick([0xffd9b8, 0xe0a878, 0xa86f48, 0x7a4b32, 0xf2c49a])],
+      [fuse([[new THREE.IcosahedronGeometry(0.27, 1), 0xffffff, [0, 1.42, 0]], ...[-0.1, 0.1].map((x) => [new THREE.IcosahedronGeometry(0.045, 0), 0x07021c, [x, 1.45, 0.25]])]), () => pick([0xffd9b8, 0xe0a878, 0xa86f48, 0x7a4b32, 0xf2c49a])],
       [fuse([[cone(0.2, 0.5, 8), 0xffffff, [0, 1.86, 0]]]), () => pick(CANDY)],
     ].map(([geo, color]) => {
       const m = new THREE.InstancedMesh(geo, this.paint, spots.length);
@@ -255,7 +259,7 @@ export class Fair {
       r.age += dt / 0.8;
       const p = r.p.clone().lerp(r.to, 1 - (1 - Math.min(1, r.age)) ** 2);
       if (r.age < 1) { this.fire.add(p, 0xffe0a0, { speed: 0.6, life: 0.4, size: 0.7 }); continue; }
-      const n = 46;
+      const n = quality.lite ? 22 : 46;
       for (let i = 0; i < n; i++) {
         const v = new THREE.Vector3().randomDirection().multiplyScalar(13 * r.size * (i % 3 ? 1 : 0.55));
         this.fire.add(r.to, i % 3 ? r.color : 0xffffff, { v, speed: 0.5, life: 1.5, size: 1.25 * r.size, gravity: 4, drag: 1.1 });

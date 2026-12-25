@@ -9,14 +9,13 @@ import { pickGear } from './gear-list.js';
 
 export const BLADE = 1.5;
 
-// Measured in each model's own units. `still` parts are held level: their
-// animation would swing the whole plane off the line the player is flying.
+// Measured in each model's own units.
 const FIT = {
   starter: { turn: -Math.PI / 2, scale: 0.105, hand: [1.15, 0.75, 0], muzzle: [0, 0.092, -0.31], shot: 0.32 },
   water: { turn: Math.PI, scale: 0.034, hand: [0, -1.9, -2.6], muzzle: [0, 0.103, -0.27] },
-  ww1: { turn: 0, scale: 6.6, hand: [0, 0.22, 0], still: ['polySurface172'] },
-  cupido: { turn: Math.PI, scale: 2.62, hand: [-0.06, 0.77, 0], still: ['polySurface206'] },
-  rustborn: { turn: 0, scale: 61, hand: [0, 0, -0.004], still: ['StaticPlaneParts', 'RustbornPlane'] },
+  ww1: { turn: 0, scale: 6.6, hand: [0, 0.22, 0] },
+  cupido: { turn: Math.PI, scale: 2.62, hand: [-0.06, 0.77, 0] },
+  rustborn: { turn: 0, scale: 61, hand: [0, 0, -0.004] },
 };
 
 const loader = new GLTFLoader();
@@ -74,10 +73,7 @@ export async function make(game, id) {
 
   let mixer = null, action = null;
   if (gltf.animations.length) {
-    const clip = gltf.animations[0].clone();
-    const still = fit.still ?? [];
-    for (const name of still) model.getObjectByName(name)?.quaternion.identity();
-    clip.tracks = clip.tracks.filter((t) => !still.includes(t.name.split('.')[0]));
+    const clip = gltf.animations[0];
     mixer = new THREE.AnimationMixer(model);
     action = mixer.clipAction(clip);
     if (fit.shot) {

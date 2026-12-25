@@ -19,7 +19,7 @@ export default class Rings {
   constructor({ sound, hud, buzz, gear }) {
     Object.assign(this, { sound, hud, buzz, gear });
     const scene = (this.scene = new THREE.Scene());
-    this.camera = new THREE.PerspectiveCamera(62, 1, 0.5, 1800);
+    this.camera = new THREE.PerspectiveCamera(62, 1, 0.5, 1300); // the haze hides everything past 1250
     this.front = new Front(scene, { sound });
     this.#buildPlane();
 

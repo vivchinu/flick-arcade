@@ -2,6 +2,7 @@
 // tanks, villages, smoke, flak, warships and shark-faced airships.
 import * as THREE from 'three';
 import { COLOR, Puffs, Sparks, clamp, fuse, glow, rand } from '../kit.js';
+import { quality } from '../quality.js';
 import { WORLD, craters, dice, ground, hash, inZone, mud, track, zones } from './land.js';
 
 const SUN = new THREE.Vector3(0.62, 0.2, -0.76).normalize();
@@ -22,7 +23,7 @@ function sky() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1500, 40, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { sun: { value: SUN }, top: c(0x2f3b8f), mid: c(0x9a5fb0), low: c(0xff8f66), haze: c(HAZE), hot: c(0xffe2a0), time: { value: 0 } },
-    vertexShader: 'varying vec3 dir; void main() { dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    vertexShader: 'varying vec3 dir; void main() { dir = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.)).xyww; gl_Position.z *= .99999; }',
     fragmentShader: `${NOISE}
       uniform vec3 sun, top, mid, low, haze, hot; uniform float time; varying vec3 dir;
       void main() {
@@ -41,22 +42,29 @@ function sky() {
         #include <colorspace_fragment>
       }`,
   }));
-  m.renderOrder = -1;
+  m.renderOrder = 2; // last, so pixels hidden behind the land are skipped
   m.frustumCulled = false;
   return m;
 }
 
 // The land and its shoreline take a moment to work out, so they are kept, and
-// worked out early while people are still in the lobby.
-let landShape = null, shoreMap = null;
-export function prepare() {
-  landShape ??= shapeLand();
-  shoreMap ??= mapShore();
+// worked out in small steps while people are still in the lobby.
+let land = null, shoreMap = null;
+const survey = (function* () { yield* shapeLand(); yield* mapShore(); })();
+export async function prepare() {
+  let since = performance.now();
+  while (!survey.next().done) {
+    if (performance.now() - since < 5) continue;
+    await new Promise((ok) => setTimeout(ok, 12));
+    since = performance.now();
+  }
 }
+function finishSurvey() { while (!survey.next().done); }
 
-function mapShore() {
+function* mapShore() {
   const n = 512, data = new Uint8Array(n * n);
   for (let j = 0; j < n; j++) {
+    if (j % 8 === 0) yield;
     for (let i = 0; i < n; i++) {
       const h = ground(((i + 0.5) / n - 0.5) * WORLD, ((j + 0.5) / n - 0.5) * WORLD);
       data[j * n + i] = clamp((h + 14) / 16, 0, 1) * 255;
@@ -65,7 +73,7 @@ function mapShore() {
   const depth = new THREE.DataTexture(data, n, n, THREE.RedFormat);
   depth.minFilter = depth.magFilter = THREE.LinearFilter;
   depth.needsUpdate = true;
-  return depth;
+  shoreMap = depth;
 }
 
 function sea() {
@@ -96,19 +104,29 @@ function sea() {
         #include <colorspace_fragment>
       }`,
   }));
+  m.renderOrder = 1; // after the land that covers it
   return m;
 }
 
-function shapeLand() {
-  const n = 300;
+// The land comes in tiles, so the ones out of view cost nothing.
+const TILES = 8;
+function* shapeLand() {
+  const n = quality.lite ? 200 : 300;
   let geo = new THREE.PlaneGeometry(WORLD, WORLD, n, n).rotateX(-Math.PI / 2);
   const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)));
+  for (let i = 0; i < p.count; i++) {
+    if (i % 1500 === 0) yield;
+    p.setY(i, ground(p.getX(i), p.getZ(i)));
+  }
   geo = geo.toNonIndexed();
-  geo.deleteAttribute('uv');
-  const q = geo.attributes.position, colors = new Float32Array(q.count * 3);
+  yield;
+  const tiles = Array.from({ length: TILES * TILES }, () => ({ at: [], tint: [] }));
+  const tile = (v) => clamp(Math.floor((v / WORLD + 0.5) * TILES), 0, TILES - 1);
+  const q = geo.attributes.position;
   const c = new THREE.Color(), dirt = new THREE.Color(0x6f4b3c), scorch = new THREE.Color(0x40304a);
   for (let i = 0; i < q.count; i += 3) {
+    if (i % 3000 === 0) yield;
+    if (Math.max(q.getY(i), q.getY(i + 1), q.getY(i + 2)) < -1) continue; // under the sea
     const x = (q.getX(i) + q.getX(i + 1) + q.getX(i + 2)) / 3, z = (q.getZ(i) + q.getZ(i + 1) + q.getZ(i + 2)) / 3;
     const y = (q.getY(i) + q.getY(i + 1) + q.getY(i + 2)) / 3;
     const steep = Math.max(q.getY(i), q.getY(i + 1), q.getY(i + 2)) - Math.min(q.getY(i), q.getY(i + 1), q.getY(i + 2));
@@ -117,20 +135,26 @@ function shapeLand() {
     if (y > 4) c.lerp(dirt, mud(x, z));
     c.offsetHSL(0, 0, (hash(i, 3) - 0.5) * 0.05);
     for (const k of craters) {
+      if (Math.abs(x - k.x) > k.r * 1.25) continue;
       const d = Math.hypot(x - k.x, z - k.z) / k.r;
       if (d < 1.25) c.lerp(scorch, 0.75 * clamp(1.5 - d, 0, 1));
     }
-    for (let k = 0; k < 3; k++) c.toArray(colors, (i + k) * 3);
+    const { at, tint } = tiles[tile(z) * TILES + tile(x)];
+    for (let k = 0; k < 3; k++) {
+      at.push(q.getX(i + k), q.getY(i + k), q.getZ(i + k));
+      tint.push(c.r * 65535, c.g * 65535, c.b * 65535);
+    }
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-  return geo;
-}
-
-function terrain() {
-  const m = new THREE.Mesh(landShape, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  m.receiveShadow = true;
-  return m;
+  const paint = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  land = tiles.filter((t) => t.at.length).map(({ at, tint }) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    g.setAttribute('color', new THREE.Uint16BufferAttribute(tint, 3, true));
+    const m = new THREE.Mesh(g, paint);
+    m.receiveShadow = true;
+    m.userData.shared = true; // the same land for every game
+    return m;
+  });
 }
 
 // ------------------------------------------------------- things on the ground
@@ -163,7 +187,7 @@ const SHAPES = {
     [tube(0.28, 0.4, 8, 7), 0x3b3242, [0.6, 5, 2.1], [0.62, 0, 0]], [tube(0.28, 0.4, 8, 7), 0x3b3242, [-0.6, 5, 2.1], [0.62, 0, 0]], [cube, 0x71803a, [0, 2.8, 1.5], [0.5, 0, 0], [3.4, 2.2, 0.3]]]),
   trap: () => fuse([[0.6, 0.6, 0], [-0.6, 0.6, 1.57], [0, 1.57, 0.8]].map(([x, y, z]) => [cube, 0x54424e, [0, 1.5, 0], [x, y, z], [0.5, 5, 0.5]])),
   wire: () => fuse([[cube, 0x5a3a2c, [-3, 1, 0], [0, 0, 0.1], [0.25, 2.6, 0.25]], [cube, 0x5a3a2c, [3, 1, 0], [0, 0, -0.1], [0.25, 2.6, 0.25]],
-    ...[-2, -1, 0, 1, 2].map((k) => [new THREE.TorusGeometry(0.95, 0.07, 3, 8), 0x3b3242, [k * 1.25, 1.1, 0], [0, 1.1, 0]])]),
+    ...[-2, -1, 0, 1, 2].map((k) => [new THREE.TorusGeometry(0.95, 0.07, 3, 6), 0x3b3242, [k * 1.25, 1.1, 0], [0, 1.1, 0]])]),
   bag: () => fuse([[ball(0), 0xd8b27c, [0, 0.5, 0], [0, 0, 0], [1.5, 0.7, 0.95]]]),
   flag: () => fuse([[tube(0.16, 0.2, 13, 5), 0x5a3a2c, [0, 6, 0]], [cube, (x) => (x > 0.16 ? 0xffffff : x < -0.16 ? COLOR.flag : COLOR.sun), [2.6, 11, 0], [0, 0.25, 0], [5, 3, 0.15]]]),
   ship: () => fuse([[cube, 0x5b6a86, [0, 2.5, 0], [0, 0, 0], [13, 7, 70]], [new THREE.CylinderGeometry(6.5, 6.5, 7, 3), 0x5b6a86, [0, 2.5, 38], [0, 0, 0], [1, 1, 2]],
@@ -190,7 +214,7 @@ const mover = new THREE.Object3D();
 export class Front {
   constructor(scene, { sound }) {
     Object.assign(this, { scene, sound });
-    prepare();
+    finishSurvey();
     this.time = 0;
     this.paint = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     this.roll = dice(2024);
@@ -198,19 +222,21 @@ export class Front {
     scene.background = new THREE.Color(HAZE);
     this.sky = sky();
     this.sea = sea();
-    scene.add(this.sky, this.sea, terrain());
+    scene.add(this.sky, this.sea, ...land);
 
     scene.add(new THREE.HemisphereLight(0xc4b0ff, 0xb0705a, 3.3));
     this.sun = new THREE.DirectionalLight(0xffc68f, 3.7);
-    this.sun.castShadow = true;
+    this.sun.castShadow = !quality.lite;
+    this.sun.shadow.autoUpdate = false; // every second frame is plenty
+    this.tick = 0;
     Object.assign(this.sun.shadow.camera, { left: -190, right: 190, top: 190, bottom: -190, near: 10, far: 900 });
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(1536, 1536);
     this.sun.shadow.bias = -0.0008;
     this.sun.shadow.normalBias = 1.2;
     scene.add(this.sun, this.sun.target);
 
-    this.puffs = new Puffs(scene, 760);
-    this.sparks = new Sparks(scene, 420);
+    this.puffs = new Puffs(scene, quality.lite ? 320 : 760);
+    this.sparks = new Sparks(scene, quality.lite ? 200 : 420);
     this.fires = [];
     this.cannons = [];
     this.ships = [];
@@ -225,20 +251,26 @@ export class Front {
     this.nextGun = 0.6;
   }
 
-  #scatter(shape, places, material = this.paint) {
-    const m = new THREE.InstancedMesh(SHAPES[shape](), material, Math.max(1, places.length));
-    m.count = places.length;
-    places.forEach(({ x, y, z, turn = 0, size = 1, tip = 0 }, i) => {
-      mover.position.set(x, y ?? ground(x, z), z);
-      mover.rotation.set(tip, turn, 0, 'YXZ');
-      mover.scale.setScalar(size);
-      mover.updateMatrix();
-      m.setMatrixAt(i, mover.matrix);
-    });
-    m.castShadow = m.receiveShadow = true;
-    m.frustumCulled = false;
-    this.scene.add(m);
-    return m;
+  // Copies of a shape, grouped by area so whole areas out of view are skipped.
+  #scatter(shape, places) {
+    const geo = SHAPES[shape](), areas = new Map();
+    for (const p of places) {
+      const key = `${Math.floor(p.x / 520)},${Math.floor(p.z / 520)}`;
+      if (!areas.has(key)) areas.set(key, []);
+      areas.get(key).push(p);
+    }
+    for (const list of areas.values()) {
+      const m = new THREE.InstancedMesh(geo, this.paint, list.length);
+      list.forEach(({ x, y, z, turn = 0, size = 1, tip = 0 }, i) => {
+        mover.position.set(x, y ?? ground(x, z), z);
+        mover.rotation.set(tip, turn, 0, 'YXZ');
+        mover.scale.setScalar(size);
+        mover.updateMatrix();
+        m.setMatrixAt(i, mover.matrix);
+      });
+      m.castShadow = m.receiveShadow = true;
+      this.scene.add(m);
+    }
   }
 
   // Two facing trenches per battle zone, with no man's land between them.
@@ -336,7 +368,7 @@ export class Front {
 
   #nature() {
     const { roll } = this, pines = [];
-    for (let i = 0; i < 9000 && pines.length < 850; i++) {
+    for (let i = 0; i < 9000 && pines.length < (quality.lite ? 380 : 850); i++) {
       const x = roll(-1150, 1150), z = roll(-1150, 1150), y = ground(x, z);
       if (y < 8 || y > 60 || mud(x, z) > 0.05 || hash(Math.floor(x / 70), Math.floor(z / 70)) < 0.42) continue;
       if (this.villages.some((v) => Math.hypot(v.x - x, v.z - z) < 62)) continue;
@@ -443,7 +475,8 @@ export class Front {
     this.shotAt = 0;
     this.shotMesh = new THREE.InstancedMesh(cube, new THREE.MeshBasicMaterial({ fog: false }), 150);
     this.shotMesh.frustumCulled = false;
-    this.shots.forEach((_, i) => this.shotMesh.setColorAt(i, new THREE.Color(0xffffff)));
+    const none = new THREE.Matrix4().makeScale(0, 0, 0);
+    this.shots.forEach((_, i) => { this.shotMesh.setColorAt(i, new THREE.Color(0xffffff)); this.shotMesh.setMatrixAt(i, none); });
     this.scene.add(this.shotMesh);
     this.flashes = Array.from({ length: 12 }, () => { const s = glow(0xffb050, 1, 0); this.scene.add(s); return s; });
     this.flashAt = 0;
@@ -567,9 +600,11 @@ export class Front {
     for (const m of this.beams) m.rotation.set(Math.sin(time * 0.34 + m.phase) * 0.5, 0, Math.cos(time * 0.27 + m.phase * 2) * 0.5);
     for (const m of this.sails) m.rotation.z += dt * 0.7;
 
+    if (this.tick++ % 2 === 0) this.sun.shadow.needsUpdate = true;
     this.shots.forEach((s, i) => {
+      if (s.life <= 0) return;
       s.life -= dt;
-      if (s.life > 0) s.p.addScaledVector(s.v, dt);
+      s.p.addScaledVector(s.v, dt);
       mover.position.copy(s.p);
       mover.scale.set(s.wide ?? 0, s.wide ?? 0, s.long ?? 0).multiplyScalar(s.life > 0 ? 1 : 0);
       mover.lookAt(look.copy(s.p).add(s.v));

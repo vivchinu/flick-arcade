@@ -7,7 +7,7 @@ body {
 .backdrop { position: absolute; inset: 0; overflow: hidden; }
 .backdrop img {
   position: absolute; left: -7%; top: -4%; width: 114%; height: 108%; object-fit: cover; object-position: 60% 100%;
-  pointer-events: none;
+  pointer-events: none; will-change: translate;
 }
 .backdrop::after { content: ''; position: absolute; inset: 0; background: rgb(43 26 107 / .5); }
 body[data-view=start] .backdrop::after { background: linear-gradient(rgb(43 26 107 / .35), transparent 45%); }
@@ -56,7 +56,9 @@ p { font-size: 18px; line-height: 1.4; font-weight: 500; max-width: 30ch; margin
 
 .start h1 { padding-top: 10px; }
 .toys { position: relative; flex: 1; min-height: 0; width: min(100%, 46vh); margin-inline: auto; }
-.toys img { position: absolute; height: auto; filter: drop-shadow(0 12px 14px rgb(43 26 107 / .38)); }
+/* The wrapper moves and the picture inside keeps its shadow, so it is only painted once. */
+.toys span { position: absolute; will-change: translate; }
+.toys img { width: 100%; height: auto; filter: drop-shadow(0 12px 14px rgb(43 26 107 / .38)); }
 .toys .jester { left: 21%; bottom: 6%; width: 62%; }
 .toys .balloon { left: 3%; top: 2%; width: 17%; }
 .toys .plane { right: -7%; top: 1%; width: 50%; }
@@ -88,7 +90,7 @@ input::placeholder { color: #77609a; font-weight: 500; }
 .menu h2 { padding-top: 4px; margin-bottom: clamp(6px, 2.4vh, 26px); }
 .game {
   --round: 34px; --sink: -11%; flex: 1; min-height: 0; padding: 0; border: 0; background: none; text-align: left;
-  border-radius: var(--round); box-shadow: 0 18px 30px -14px rgb(24 10 70 / .8);
+  border-radius: var(--round); box-shadow: 0 18px 30px -14px rgb(24 10 70 / .8); will-change: transform;
 }
 .game .frame { background: var(--game); }
 .game .frame::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 3px 6px rgb(255 255 255 / .45); }
@@ -126,6 +128,7 @@ input::placeholder { color: #77609a; font-weight: 500; }
 #pad.down { background: var(--butter); scale: .94; }
 
 .result .score { font-size: min(27vw, 16vh); color: var(--butter); margin-bottom: 8px; }
+.prize { margin: 0 auto; will-change: translate; }
 #resultToy { width: min(46vw, 24vh); height: min(38vw, 20vh); object-fit: contain; margin: 0 auto; filter: drop-shadow(0 12px 14px rgb(43 26 107 / .4)); }
 
 /* Short phones, and phones held sideways. */
@@ -149,7 +152,7 @@ input::placeholder { color: #77609a; font-weight: 500; }
   .game .pop img { width: 140%; left: -26%; }
   .game .frame img { width: 150%; left: -31%; }
   .result .score { font-size: 18vh; }
-  #resultToy { display: none; }
+  .prize { display: none; }
   #pad { width: 50vh; }
 }
 @media (prefers-reduced-motion: reduce) { .nudge { animation: none; } .puffy, .quiet, .game, #pad { transition: none; } }

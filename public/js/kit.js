@@ -62,6 +62,23 @@ export function disposeScene(scene) {
   scene.clear();
 }
 
+// Keep a scene's shaders ready but free everything else it uses.
+export function hollow(scene) {
+  const kept = new Set();
+  scene.traverse((o) => {
+    if (o.userData.shared) return;
+    o.geometry?.dispose();
+    if (o.isInstancedMesh || o.isLight) o.dispose();
+    for (const m of [o.material].flat()) {
+      if (!m) continue;
+      kept.add(m);
+      if (m.map && m.map !== glowMap) { m.map.dispose(); m.map = null; }
+    }
+  });
+  scene.clear();
+  return [...kept];
+}
+
 // Glue simple shapes into one flat-shaded piece with painted-on colours.
 // Each part: [geometry, colour, position, rotation, scale]. A colour may be a
 // function of the part's own x, y, z, for stripes and patterns.
@@ -88,22 +105,32 @@ export function fuse(parts) {
 const dummy = new THREE.Object3D();
 const tint = new THREE.Color();
 
+// Many copies of one shape, of which only the first `count` are drawn.
+function swarm(scene, shape, material, max) {
+  const m = new THREE.InstancedMesh(shape, material, max);
+  m.frustumCulled = false;
+  m.setColorAt(0, tint.set(0xffffff)); // makes room for the colours
+  m.count = 0;
+  scene.add(m);
+  return m;
+}
+function sendFirst(mesh, n) {
+  mesh.count = n;
+  for (const [a, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor, 3]]) {
+    a.clearUpdateRanges();
+    a.addUpdateRange(0, n * size);
+    a.needsUpdate = n > 0;
+  }
+}
+
 export class Sparks {
   constructor(scene, max = 320) {
     this.max = max;
     this.next = 0;
     this.items = Array.from({ length: max }, () => ({
-      p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, span: 1, size: 1, g: 9,
+      p: new THREE.Vector3(), v: new THREE.Vector3(), c: new THREE.Color(), life: 0, span: 1, size: 1, g: 9,
     }));
-    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), max);
-    this.mesh.frustumCulled = false;
-    dummy.scale.setScalar(0);
-    dummy.updateMatrix();
-    for (let i = 0; i < max; i++) {
-      this.mesh.setMatrixAt(i, dummy.matrix);
-      this.mesh.setColorAt(i, tint.set(0xffffff));
-    }
-    scene.add(this.mesh);
+    this.mesh = swarm(scene, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), max);
   }
 
   burst(at, color, { count = 20, speed = 4, size = 0.06, gravity = 9, span = 0.7, push = null } = {}) {
@@ -117,24 +144,24 @@ export class Sparks {
       it.span = it.life = rand(0.5, 1) * span;
       it.size = rand(0.5, 1.2) * size;
       it.g = gravity;
-      this.mesh.setColorAt(k, tint.set(color));
+      it.c.set(color);
     }
-    this.mesh.instanceColor.needsUpdate = true;
   }
 
   update(dt) {
-    this.items.forEach((it, i) => {
-      if (it.life <= 0) return;
-      it.life -= dt;
+    let n = 0;
+    for (const it of this.items) {
+      if ((it.life -= dt) <= 0) continue;
       it.v.y -= it.g * dt;
       it.p.addScaledVector(it.v, dt);
       dummy.position.copy(it.p);
       dummy.rotation.set(it.life * 9, it.life * 7, 0);
-      dummy.scale.setScalar(Math.max(0, it.life / it.span) * it.size);
+      dummy.scale.setScalar((it.life / it.span) * it.size);
       dummy.updateMatrix();
-      this.mesh.setMatrixAt(i, dummy.matrix);
-    });
-    this.mesh.instanceMatrix.needsUpdate = true;
+      this.mesh.setMatrixAt(n, dummy.matrix);
+      this.mesh.setColorAt(n++, it.c);
+    }
+    sendFirst(this.mesh, n);
   }
 }
 
@@ -145,16 +172,7 @@ export class Puffs {
     this.max = max;
     this.next = 0;
     this.items = Array.from({ length: max }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0 }));
-    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1),
-      new THREE.MeshLambertMaterial({ flatShading: true }), max);
-    this.mesh.frustumCulled = false;
-    dummy.scale.setScalar(0);
-    dummy.updateMatrix();
-    for (let i = 0; i < max; i++) {
-      this.mesh.setMatrixAt(i, dummy.matrix);
-      this.mesh.setColorAt(i, tint.set(0xffffff));
-    }
-    scene.add(this.mesh);
+    this.mesh = swarm(scene, new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ flatShading: true }), max);
   }
 
   add(at, { v = [0, 0, 0], life = 1, from = 1, to = 3, hot = 0xffa030, cold = 0x3a2c4a, cool = 0.25, drag = 0 }) {
@@ -171,22 +189,21 @@ export class Puffs {
   }
 
   update(dt) {
-    this.items.forEach((it, i) => {
-      if (it.life <= 0) return;
-      it.life -= dt;
+    let n = 0;
+    for (const it of this.items) {
+      if ((it.life -= dt) <= 0) continue;
       it.v.multiplyScalar(Math.exp(-it.drag * dt));
       it.p.addScaledVector(it.v, dt);
-      const age = 1 - Math.max(0, it.life) / it.span;
+      const age = 1 - it.life / it.span;
       const size = it.from + (it.to - it.from) * Math.sqrt(age);
       dummy.position.copy(it.p);
       dummy.rotation.set(it.turn, it.turn * 2 + age, 0);
-      dummy.scale.setScalar(it.life <= 0 ? 0 : size * Math.min(1, (1 - age) * 3.5));
+      dummy.scale.setScalar(size * Math.min(1, (1 - age) * 3.5));
       dummy.updateMatrix();
-      this.mesh.setMatrixAt(i, dummy.matrix);
-      this.mesh.setColorAt(i, tint.lerpColors(it.hot, it.cold, Math.min(1, age / it.cool)));
-    });
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceColor.needsUpdate = true;
+      this.mesh.setMatrixAt(n, dummy.matrix);
+      this.mesh.setColorAt(n++, tint.lerpColors(it.hot, it.cold, Math.min(1, age / it.cool)));
+    }
+    sendFirst(this.mesh, n);
   }
 }
 

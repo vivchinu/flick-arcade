@@ -16,13 +16,13 @@
 <form class="view start" id="startForm" autocomplete="off">
   <h1>Flick Arcade</h1>
   <div class="toys" aria-hidden="true">
-    <img class="balloon" src="art/toy-balloon.webp" alt="" data-depth="-7">
-    <img class="jester" src="art/toy-jester.webp" alt="" data-depth="7">
-    <img class="tennis" src="art/toy-tennis.webp" alt="" data-depth="13">
-    <img class="plane" src="art/toy-plane.webp" alt="" data-depth="17">
-    <img class="half" src="art/toy-half.webp" alt="" data-depth="24">
-    <img class="sword" src="art/toy-sword.webp" alt="" data-depth="21">
-    <img class="duck" src="art/toy-duck.webp" alt="" data-depth="28">
+    <span class="balloon" data-depth="-7"><img src="art/toy-balloon.webp" alt=""></span>
+    <span class="jester" data-depth="7"><img src="art/toy-jester.webp" alt=""></span>
+    <span class="tennis" data-depth="13"><img src="art/toy-tennis.webp" alt=""></span>
+    <span class="plane" data-depth="17"><img src="art/toy-plane.webp" alt=""></span>
+    <span class="half" data-depth="24"><img src="art/toy-half.webp" alt=""></span>
+    <span class="sword" data-depth="21"><img src="art/toy-sword.webp" alt=""></span>
+    <span class="duck" data-depth="28"><img src="art/toy-duck.webp" alt=""></span>
   </div>
   <div class="sheet">
     <p>This phone is about to become the controller.</p>
@@ -104,7 +104,7 @@
 </section>
 
 <section class="view result">
-  <img id="resultToy" src="art/toy-jester.webp" alt="" data-depth="10">
+  <span class="prize" data-depth="10"><img id="resultToy" src="art/toy-jester.webp" alt=""></span>
   <p id="resultText"></p>
   <div class="score" id="resultScore"></div>
   <button class="puffy" id="again">Play again</button>

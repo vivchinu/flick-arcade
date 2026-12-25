@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { COLOR, Sparks, Tally, clamp, ease, glow, pick, rand } from '../kit.js';
 import { Fair, Bulbs, CANDY, lawn } from '../fair.js';
 import { Flashes, Motes } from '../fx.js';
+import { quality } from '../quality.js';
 
 const YAW = 0.38, PITCH = 0.24; // how far to turn the phone to reach the screen edge
 const CLIP = 8;
@@ -23,6 +24,37 @@ const ROWS = [
 
 let stall = null; // the loaded model, kept between games
 let loading = null;
+
+// The stall has 40,000 triangles, too many to try one by one for every shot.
+// Sorted into small boxes, a shot only has to look inside the few it crosses.
+function boxUp(geo) {
+  const at = geo.attributes.position, index = geo.index.array, boxes = new Map(), v = new THREE.Vector3();
+  geo.computeBoundingBox();
+  const { min } = geo.boundingBox, size = geo.boundingBox.getSize(new THREE.Vector3());
+  const cell = Math.max(size.x, size.y, size.z) / 12;
+  for (let i = 0; i < index.length; i += 3) {
+    v.set(0, 0, 0);
+    for (let k = 0; k < 3; k++) { v.x += at.getX(index[i + k]) / 3; v.y += at.getY(index[i + k]) / 3; v.z += at.getZ(index[i + k]) / 3; }
+    const key = v.sub(min).divideScalar(cell).floor().toArray().join();
+    if (!boxes.has(key)) boxes.set(key, []);
+    boxes.get(key).push(index[i], index[i + 1], index[i + 2]);
+  }
+  return [...boxes.values()].map((list) => {
+    const g = new THREE.BufferGeometry().setAttribute('position', at).setIndex(list);
+    g.boundingBox = new THREE.Box3();
+    for (const n of list) g.boundingBox.expandByPoint(v.fromBufferAttribute(at, n));
+    g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+    return g;
+  });
+}
+const probe = new THREE.Mesh();
+function feelBoxes(caster, hits) {
+  probe.material = this.material;
+  probe.matrixWorld = this.matrixWorld;
+  const from = hits.length;
+  for (const box of this.geometry.userData.boxes) { probe.geometry = box; probe.raycast(caster, hits); }
+  for (let i = from; i < hits.length; i++) hits[i].object = this;
+}
 
 function readStall(gltf) {
   const part = (name, x, y, z) => {
@@ -56,7 +88,9 @@ function readStall(gltf) {
   clip.tracks = clip.tracks.filter((t) => !t.name.startsWith('duck'));
   gltf.scene.traverse((o) => {
     o.userData.shared = true; // outlives any one game
-    if (o.isMesh) o.castShadow = o.receiveShadow = true;
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    if (o.geometry.index.count > 6000) o.geometry.userData.boxes = boxUp(o.geometry);
   });
   // Ducks waiting their turn must not show past the posts beside the pond.
   const edge = (3.72).toFixed(2);
@@ -127,6 +161,7 @@ export default class Range {
     g.rotation.y = Math.PI;
     g.position.x = POND.middle * BIG;
     this.model = stall.scene.clone(true);
+    this.model.traverse((o) => { if (o.geometry?.userData.boxes) o.raycast = feelBoxes; });
     g.add(this.model);
     scene.add(g);
     this.mixer = new THREE.AnimationMixer(this.model);
@@ -156,9 +191,9 @@ export default class Range {
     scene.add(new THREE.HemisphereLight(0xffe6f2, 0x7a5a8a, 1.9));
     const key = new THREE.DirectionalLight(0xffdcae, 2.6);
     key.position.set(9, 17, 20);
-    key.castShadow = true;
+    key.castShadow = !quality.lite;
     Object.assign(key.shadow.camera, { left: -18, right: 18, top: 20, bottom: -8, near: 1, far: 60 });
-    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.mapSize.set(1536, 1536);
     key.shadow.normalBias = 0.05;
     // Only the ducks move, so redrawing the shadows now and then is enough.
     key.shadow.autoUpdate = false;
@@ -465,7 +500,7 @@ export default class Range {
 
   frame(dt, pose, live) {
     if (this.flown < 1 || this.back !== this.held) { this.#moveCamera(live ? 9 : dt); this.held = this.back; }
-    if (this.tick++ % 3 === 0) this.key.shadow.needsUpdate = true;
+    if (this.tick++ % 4 === 0) this.key.shadow.needsUpdate = true;
     const lifted = pose.pitch > 0.62;
     if (lifted && !this.raised && this.ammo < CLIP && live) {
       this.reloading = Math.min(this.reloading || 0.25, 0.25);

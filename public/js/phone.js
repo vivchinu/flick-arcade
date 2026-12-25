@@ -86,6 +86,11 @@ function render() {
 
 function drawGear(game, chosen) {
   const { word, items } = GEAR[game];
+  if (drawGear.game === game) {
+    [...$('gearList').children].forEach((b, i) => b.setAttribute('aria-pressed', items[i].id === chosen));
+    return;
+  }
+  drawGear.game = game;
   $('gearTitle').textContent = `Pick your ${word}`;
   $('gearList').replaceChildren(...items.map((g) => {
     const b = document.createElement('button');
@@ -181,6 +186,8 @@ document.addEventListener('visibilitychange', () => {
 function onMessage(m) {
   if (m.t === 'joined') {
     screenHere = m.screen;
+    // Unpack the menu pictures now, so the menu doesn't stutter as it opens.
+    for (const img of document.querySelectorAll('.menu img')) img.decode?.().catch(() => {});
   } else if (m.t === 'screen') {
     screenHere = m.on;
     if (!m.on) direct.close();
