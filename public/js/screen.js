@@ -275,6 +275,11 @@ function onAct(d) {
   }
 }
 
+function showName() {
+  lobby.showPlayer(player.name);
+  $('menuText').textContent = `${player.name}, choose on your phone.`;
+}
+
 function onLine(m) {
   const before = player;
   player = m.player;
@@ -290,13 +295,13 @@ function onLine(m) {
     pose.reset();
     direct?.close();
     direct = new DirectLink({ signal: (rtc) => toPhone({ rtc }), onData: (s) => motion(JSON.parse(s)) });
-    lobby.showPlayer(player.name);
-    $('menuText').textContent = `${player.name}, choose on your phone.`;
+    showName();
     sound.play('join');
     gameId = null;
     gear = {};
     return go('menu');
   }
+  if (before.name !== player.name) showName(); // came back under another name
   if (!player.here) return pause('lost');
   if (!before.here) pose.reset(); // same phone, reloaded page
   toPhone(stageForPhone());
